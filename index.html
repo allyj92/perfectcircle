@@ -1,0 +1,448 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>완벽한 원 그리기</title>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+
+  body {
+    font-family: 'Segoe UI', sans-serif;
+    background: #f0ede8;
+    height: 100vh;
+    overflow: hidden;
+    display: flex;
+    flex-direction: column;
+  }
+
+  #header {
+    background: #2c2c2c;
+    color: #fff;
+    padding: 10px 24px;
+    display: flex;
+    align-items: center;
+    gap: 16px;
+    box-shadow: 0 2px 8px rgba(0,0,0,0.3);
+    z-index: 10;
+  }
+
+  #header h1 {
+    font-size: 1.2rem;
+    font-weight: 700;
+    letter-spacing: 1px;
+  }
+
+  #header .subtitle {
+    font-size: 0.8rem;
+    color: #aaa;
+    margin-left: auto;
+  }
+
+  #main {
+    display: flex;
+    flex: 1;
+    overflow: hidden;
+  }
+
+  /* 화이트보드 */
+  #board-area {
+    flex: 1;
+    position: relative;
+    background:
+      repeating-linear-gradient(0deg, transparent, transparent 39px, #c8d8e8 39px, #c8d8e8 40px),
+      repeating-linear-gradient(90deg, transparent, transparent 39px, #c8d8e8 39px, #c8d8e8 40px),
+      #f8f6f0;
+    background-size: 40px 40px;
+    cursor: crosshair;
+  }
+
+  #board-area::before {
+    content: '';
+    position: absolute;
+    inset: 0;
+    background: radial-gradient(ellipse at 30% 20%, rgba(255,255,220,0.3), transparent 60%),
+                radial-gradient(ellipse at 80% 80%, rgba(200,220,255,0.2), transparent 50%);
+    pointer-events: none;
+  }
+
+  canvas {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+  }
+
+  #hint {
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    transform: translate(-50%, -50%);
+    text-align: center;
+    color: #bbb;
+    pointer-events: none;
+    transition: opacity 0.4s;
+  }
+
+  #hint .big { font-size: 4rem; }
+  #hint p { font-size: 1rem; margin-top: 8px; letter-spacing: 1px; }
+
+  /* 사이드패널 */
+  #side {
+    width: 300px;
+    background: #2c2c2c;
+    color: #eee;
+    display: flex;
+    flex-direction: column;
+    overflow-y: auto;
+    box-shadow: -2px 0 12px rgba(0,0,0,0.3);
+  }
+
+  .panel-section {
+    padding: 16px;
+    border-bottom: 1px solid #3a3a3a;
+  }
+
+  .panel-section h2 {
+    font-size: 0.75rem;
+    text-transform: uppercase;
+    letter-spacing: 2px;
+    color: #888;
+    margin-bottom: 12px;
+  }
+
+  /* 현재 결과 테이블 */
+  #result-box {
+    opacity: 0;
+    transition: opacity 0.5s;
+  }
+
+  #result-box.show { opacity: 1; }
+
+  .score-big {
+    font-size: 3.5rem;
+    font-weight: 900;
+    text-align: center;
+    line-height: 1;
+    margin-bottom: 4px;
+    transition: color 0.3s;
+  }
+
+  .grade-label {
+    text-align: center;
+    font-size: 1.1rem;
+    font-weight: 700;
+    margin-bottom: 14px;
+  }
+
+  .result-table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 0.82rem;
+  }
+
+  .result-table td {
+    padding: 5px 8px;
+    border-bottom: 1px solid #3a3a3a;
+  }
+
+  .result-table td:first-child { color: #aaa; }
+  .result-table td:last-child { text-align: right; font-weight: 600; }
+
+  #btn-clear {
+    width: 100%;
+    margin-top: 12px;
+    padding: 9px;
+    background: #e74c3c;
+    color: #fff;
+    border: none;
+    border-radius: 6px;
+    font-size: 0.9rem;
+    font-weight: 700;
+    cursor: pointer;
+    letter-spacing: 1px;
+    transition: background 0.2s;
+  }
+
+  #btn-clear:hover { background: #c0392b; }
+
+  /* 리더보드 */
+  #leaderboard { flex: 1; }
+
+  .lb-table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 0.8rem;
+  }
+
+  .lb-table th {
+    color: #888;
+    font-size: 0.7rem;
+    text-transform: uppercase;
+    letter-spacing: 1px;
+    padding: 4px 6px;
+    text-align: left;
+    border-bottom: 1px solid #3a3a3a;
+  }
+
+  .lb-table td {
+    padding: 6px 6px;
+    border-bottom: 1px solid #2a2a2a;
+  }
+
+  .lb-table tr:last-child td { border-bottom: none; }
+
+  .lb-rank { color: #888; width: 24px; }
+  .lb-rank.gold { color: #f1c40f; font-weight: 900; }
+  .lb-rank.silver { color: #bdc3c7; font-weight: 900; }
+  .lb-rank.bronze { color: #e67e22; font-weight: 900; }
+
+  .lb-score { text-align: right; font-weight: 700; }
+  .lb-grade { text-align: right; font-size: 0.75rem; }
+
+  .no-scores { color: #555; font-size: 0.85rem; text-align: center; padding: 16px 0; }
+
+  /* 점수 색상 */
+  .s-perfect { color: #2ecc71; }
+  .s-great   { color: #3498db; }
+  .s-good    { color: #f39c12; }
+  .s-bad     { color: #e74c3c; }
+</style>
+</head>
+<body>
+
+<div id="header">
+  <h1>⭕ 완벽한 원 그리기</h1>
+  <span class="subtitle">마우스 또는 터치로 원을 그려보세요</span>
+</div>
+
+<div id="main">
+  <div id="board-area">
+    <canvas id="canvas"></canvas>
+    <div id="hint">
+      <div class="big">✏️</div>
+      <p>여기에 원을 그려보세요</p>
+    </div>
+  </div>
+
+  <div id="side">
+    <div class="panel-section">
+      <h2>현재 결과</h2>
+      <div id="result-box">
+        <div id="score-big" class="score-big">—</div>
+        <div id="grade-label" class="grade-label"></div>
+        <table class="result-table">
+          <tbody>
+            <tr><td>원형도</td><td id="r-circularity">—</td></tr>
+            <tr><td>균일 반지름</td><td id="r-radius">—</td></tr>
+            <tr><td>시작/끝 연결</td><td id="r-closure">—</td></tr>
+            <tr><td>점 수</td><td id="r-total">—</td></tr>
+          </tbody>
+        </table>
+        <button id="btn-clear">🗑 다시 그리기</button>
+      </div>
+      <div id="no-result" style="color:#555;font-size:0.85rem;text-align:center;padding:16px 0;">
+        원을 그리면 결과가 표시됩니다
+      </div>
+    </div>
+
+    <div class="panel-section" id="leaderboard">
+      <h2>🏆 최고 기록 TOP 10</h2>
+      <table class="lb-table" id="lb-table">
+        <thead>
+          <tr>
+            <th>#</th>
+            <th>점수</th>
+            <th>등급</th>
+            <th>원형도</th>
+          </tr>
+        </thead>
+        <tbody id="lb-body">
+          <tr><td colspan="4" class="no-scores">아직 기록이 없습니다</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
+</div>
+
+<script>
+const canvas = document.getElementById('canvas');
+const ctx = canvas.getContext('2d');
+const hint = document.getElementById('hint');
+const resultBox = document.getElementById('result-box');
+const noResult = document.getElementById('no-result');
+
+let drawing = false;
+let points = [];
+let scores = [];
+
+function resize() {
+  const area = document.getElementById('board-area');
+  canvas.width = area.clientWidth;
+  canvas.height = area.clientHeight;
+}
+resize();
+window.addEventListener('resize', resize);
+
+// 이벤트
+canvas.addEventListener('mousedown', startDraw);
+canvas.addEventListener('mousemove', moveDraw);
+canvas.addEventListener('mouseup', endDraw);
+canvas.addEventListener('mouseleave', endDraw);
+canvas.addEventListener('touchstart', e => { e.preventDefault(); startDraw(e.touches[0]); }, {passive:false});
+canvas.addEventListener('touchmove', e => { e.preventDefault(); moveDraw(e.touches[0]); }, {passive:false});
+canvas.addEventListener('touchend', e => { e.preventDefault(); endDraw(); }, {passive:false});
+
+function getPos(e) {
+  const r = canvas.getBoundingClientRect();
+  return { x: e.clientX - r.left, y: e.clientY - r.top };
+}
+
+function startDraw(e) {
+  drawing = true;
+  points = [];
+  ctx.clearRect(0, 0, canvas.width, canvas.height);
+  hint.style.opacity = '0';
+  resultBox.classList.remove('show');
+  noResult.style.display = 'none';
+  const p = getPos(e);
+  points.push(p);
+  ctx.beginPath();
+  ctx.moveTo(p.x, p.y);
+}
+
+function moveDraw(e) {
+  if (!drawing) return;
+  const p = getPos(e);
+  points.push(p);
+  ctx.lineTo(p.x, p.y);
+  ctx.strokeStyle = '#1a1a2e';
+  ctx.lineWidth = 3;
+  ctx.lineCap = 'round';
+  ctx.lineJoin = 'round';
+  ctx.stroke();
+}
+
+function endDraw() {
+  if (!drawing || points.length < 10) { drawing = false; return; }
+  drawing = false;
+  analyze();
+}
+
+document.getElementById('btn-clear').addEventListener('click', () => {
+  ctx.clearRect(0, 0, canvas.width, canvas.height);
+  hint.style.opacity = '1';
+  resultBox.classList.remove('show');
+  noResult.style.display = 'block';
+  points = [];
+});
+
+// 분석
+function analyze() {
+  if (points.length < 10) return;
+
+  // 중심 계산
+  let cx = 0, cy = 0;
+  points.forEach(p => { cx += p.x; cy += p.y; });
+  cx /= points.length; cy /= points.length;
+
+  // 반지름 배열
+  const radii = points.map(p => Math.hypot(p.x - cx, p.y - cy));
+  const avgR = radii.reduce((a,b) => a+b, 0) / radii.length;
+  const maxR = Math.max(...radii), minR = Math.min(...radii);
+
+  // 원형도 점수 (반지름 표준편차 기반)
+  const variance = radii.reduce((s, r) => s + (r - avgR)**2, 0) / radii.length;
+  const stdDev = Math.sqrt(variance);
+  const circularityRaw = Math.max(0, 1 - stdDev / avgR);
+  const circularityScore = Math.round(circularityRaw * 100);
+
+  // 균일 반지름 점수
+  const radiusUniformity = Math.max(0, 1 - (maxR - minR) / (2 * avgR));
+  const radiusScore = Math.round(radiusUniformity * 100);
+
+  // 시작/끝 연결 점수
+  const first = points[0], last = points[points.length - 1];
+  const closureDist = Math.hypot(first.x - last.x, first.y - last.y);
+  const closureScore = Math.round(Math.max(0, 1 - closureDist / (avgR * 1.5)) * 100);
+
+  // 총점 (가중 평균)
+  const total = Math.round(circularityScore * 0.5 + radiusScore * 0.3 + closureScore * 0.2);
+
+  // 등급
+  const {grade, cls} = getGrade(total);
+
+  // UI 업데이트
+  const scoreBig = document.getElementById('score-big');
+  scoreBig.textContent = total;
+  scoreBig.className = 'score-big ' + cls;
+
+  document.getElementById('grade-label').textContent = grade;
+  document.getElementById('grade-label').className = 'grade-label ' + cls;
+  document.getElementById('r-circularity').textContent = circularityScore + '점';
+  document.getElementById('r-radius').textContent = radiusScore + '점';
+  document.getElementById('r-closure').textContent = closureScore + '점';
+  document.getElementById('r-total').textContent = total + '점';
+
+  noResult.style.display = 'none';
+  resultBox.classList.add('show');
+
+  // 이상적인 원 오버레이
+  drawIdealCircle(cx, cy, avgR, cls);
+
+  // 기록 저장
+  scores.push({ score: total, grade, cls, circularity: circularityScore });
+  scores.sort((a, b) => b.score - a.score);
+  if (scores.length > 10) scores = scores.slice(0, 10);
+  updateLeaderboard();
+}
+
+function getGrade(score) {
+  if (score >= 95) return { grade: '🏆 완벽!', cls: 's-perfect' };
+  if (score >= 85) return { grade: '🎉 훌륭해요!', cls: 's-great' };
+  if (score >= 70) return { grade: '👍 잘했어요!', cls: 's-good' };
+  if (score >= 50) return { grade: '😅 아쉬워요', cls: 's-bad' };
+  return { grade: '😭 다시 도전!', cls: 's-bad' };
+}
+
+function drawIdealCircle(cx, cy, r, cls) {
+  const colorMap = { 's-perfect': '#2ecc71', 's-great': '#3498db', 's-good': '#f39c12', 's-bad': '#e74c3c' };
+  const color = colorMap[cls] || '#3498db';
+  ctx.beginPath();
+  ctx.arc(cx, cy, r, 0, Math.PI * 2);
+  ctx.strokeStyle = color;
+  ctx.lineWidth = 2;
+  ctx.setLineDash([8, 6]);
+  ctx.globalAlpha = 0.6;
+  ctx.stroke();
+  ctx.setLineDash([]);
+  ctx.globalAlpha = 1;
+
+  // 중심점
+  ctx.beginPath();
+  ctx.arc(cx, cy, 4, 0, Math.PI * 2);
+  ctx.fillStyle = color;
+  ctx.globalAlpha = 0.7;
+  ctx.fill();
+  ctx.globalAlpha = 1;
+}
+
+function updateLeaderboard() {
+  const tbody = document.getElementById('lb-body');
+  if (scores.length === 0) {
+    tbody.innerHTML = '<tr><td colspan="4" class="no-scores">아직 기록이 없습니다</td></tr>';
+    return;
+  }
+  const rankClass = ['gold','silver','bronze'];
+  tbody.innerHTML = scores.map((s, i) => `
+    <tr>
+      <td class="lb-rank ${rankClass[i] || ''}">${i === 0 ? '🥇' : i === 1 ? '🥈' : i === 2 ? '🥉' : i+1}</td>
+      <td class="lb-score ${s.cls}">${s.score}</td>
+      <td class="lb-grade">${s.grade}</td>
+      <td style="text-align:right;color:#aaa">${s.circularity}</td>
+    </tr>
+  `).join('');
+}
+</script>
+</body>
+</html>
